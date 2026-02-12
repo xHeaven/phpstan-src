@@ -307,6 +307,10 @@ This affects match expression exhaustiveness: `class-string<FinalA|FinalB>` matc
 
 `StaticType::transformStaticType()` is used when resolving method return types on a `StaticType` caller. It traverses the return type and transforms `StaticType`/`ThisType` instances via `changeBaseClass()`. Since `ThisType extends StaticType`, both are caught by the `$type instanceof StaticType` check. The critical invariant: when the **caller** is a `StaticType` (not `ThisType`) and the method's return type contains `ThisType`, the `ThisType` must be downgraded to a plain `StaticType`. This is because `$this` (the exact instance) cannot be guaranteed when calling on a `static` type (which could be any subclass instance). `ThisType::changeBaseClass()` returns a new `ThisType`, which preserves the `$this` semantics — so the downgrade must happen explicitly after `changeBaseClass()`. The `CallbackUnresolvedMethodPrototypeReflection` at line 91 also has special handling for `ThisType` return types intersected with `selfOutType`.
 
+### PHPDoc `static::CONST` resolution and ClassConstantAccessType
+
+PHPDoc types like `@return static::SOME_CONST` require late static binding semantics — the constant should resolve based on the caller's class, not the declaring class. `TypeNodeResolver::resolveConstTypeNode()` and `resolveArrayShapeOffsetType()` handle this by creating a `ClassConstantAccessType(StaticType, constantName)` when the keyword is `static` (not `self`). This type implements `LateResolvableType` and wraps a `StaticType` that gets replaced with the actual caller's `ObjectType` via `CalledOnTypeUnresolvedMethodPrototypeReflection::transformStaticType()` during method call resolution. The `getResult()` method then resolves the constant on the concrete type. For final classes, the `$isStatic` flag is cleared and the constant is resolved eagerly (same as `self`). The wildcard case (`static::CONST_*`) falls back to `getValueType()` from the class reflection.
+
 ### PHPDoc inheritance
 
 PHPDoc types (`@return`, `@param`, `@throws`, `@property`) are inherited through class hierarchies. Bugs arise when:
